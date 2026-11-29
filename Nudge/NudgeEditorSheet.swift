@@ -389,69 +389,15 @@ struct NudgeEditorSheet: View {
     }
 
     private var targetPresetSheet: some View {
-        NavigationStack {
-            List {
-                Section("App Presets") {
-                    ForEach(NudgeAppPreset.presets) { preset in
-                        Button {
-                            appName = preset.name
-                            categoryLabel = preset.category
-                            iconSystemName = preset.iconSystemName
-                            iconStyle = preset.iconStyle
-                            isAppChooserPresented = false
-                        } label: {
-                            HStack(spacing: 12) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(Color.clear)
-                                        .background(preset.iconStyle.backgroundView)
-                                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                        .frame(width: 34, height: 34)
-                                    Image(systemName: preset.iconSystemName)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundColor(preset.iconStyle.foregroundColor)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(preset.name)
-                                        .foregroundColor(SereneColor.onSurface)
-                                    Text(preset.category)
-                                        .font(.caption)
-                                        .foregroundColor(SereneColor.onSurfaceVariant)
-                                }
-                                Spacer()
-                                if appName == preset.name {
-                                    Image(systemName: "checkmark")
-                                        .foregroundColor(SereneColor.primary)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Section("Custom App Name") {
-                    TextField("App or group name", text: $appName)
-                }
-
-                Section("Screen Time Picker (Physical Device)") {
-                    Button {
-                        isAppChooserPresented = false
-                        isFamilyPickerPresented = true
-                    } label: {
-                        Label("Choose from Installed Apps", systemImage: "apps.iphone")
-                            .foregroundColor(SereneColor.primary)
-                    }
-                }
+        TargetAppChooserSheet(
+            appName: $appName,
+            categoryLabel: $categoryLabel,
+            iconSystemName: $iconSystemName,
+            iconStyle: $iconStyle,
+            onOpenFamilyPicker: {
+                isFamilyPickerPresented = true
             }
-            .navigationTitle("Target Application")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        isAppChooserPresented = false
-                    }
-                }
-            }
-        }
+        )
         .presentationDetents([.medium, .large])
     }
 
@@ -496,5 +442,98 @@ struct NudgeEditorSheet: View {
         )
         store.upsertRule(updatedRule)
         dismiss()
+    }
+}
+
+private struct TargetAppChooserSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    @Binding var appName: String
+    @Binding var categoryLabel: String
+    @Binding var iconSystemName: String
+    @Binding var iconStyle: NudgeIconStyle
+
+    let onOpenFamilyPicker: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                presetsSection
+                customNameSection
+                familyPickerSection
+            }
+            .navigationTitle("Target Application")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private var presetsSection: some View {
+        Section("App Presets") {
+            ForEach(NudgeAppPreset.presets) { preset in
+                presetRow(preset)
+            }
+        }
+    }
+
+    private var customNameSection: some View {
+        Section("Custom App Name") {
+            TextField("App or group name", text: $appName)
+        }
+    }
+
+    private var familyPickerSection: some View {
+        Section("Screen Time Picker (Physical Device)") {
+            Button {
+                dismiss()
+                onOpenFamilyPicker()
+            } label: {
+                Label("Choose from Installed Apps", systemImage: "apps.iphone")
+                    .foregroundColor(SereneColor.primary)
+            }
+        }
+    }
+
+    private func presetRow(_ preset: NudgeAppPreset) -> some View {
+        Button {
+            appName = preset.name
+            categoryLabel = preset.category
+            iconSystemName = preset.iconSystemName
+            iconStyle = preset.iconStyle
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                presetIcon(preset)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(preset.name)
+                        .foregroundColor(SereneColor.onSurface)
+                    Text(preset.category)
+                        .font(.caption)
+                        .foregroundColor(SereneColor.onSurfaceVariant)
+                }
+                Spacer()
+                if appName == preset.name {
+                    Image(systemName: "checkmark")
+                        .foregroundColor(SereneColor.primary)
+                }
+            }
+        }
+    }
+
+    private func presetIcon(_ preset: NudgeAppPreset) -> some View {
+        ZStack {
+            preset.iconStyle.backgroundView
+                .frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            Image(systemName: preset.iconSystemName)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(preset.iconStyle.foregroundColor)
+        }
     }
 }

@@ -70,3 +70,19 @@ targets:
     dependencies:
       - sdk: ManagedSettings.framework
       - sdk: FamilyControls.framework
+
+schemes:
+  Nudge:
+    build:
+      targets:
+        Nudge: all
+        NudgeShieldConfiguration: all
+        NudgeShieldAction: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

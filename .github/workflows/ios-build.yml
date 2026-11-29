@@ -1,4 +1,4 @@
-name: Build iOS IPA
+name: iOS Build
 
 on:
   push:
@@ -6,22 +6,14 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
-    inputs:
-      force_unsigned:
-        description: 'Force unsigned build even if signing secrets are configured'
-        required: false
-        default: false
-        type: boolean
 
 env:
   SCHEME: Nudge
   PROJECT: Nudge.xcodeproj
-  ARCHIVE_PATH: build/Nudge.xcarchive
-  EXPORT_PATH: build/export
 
 jobs:
-  build-ipa:
-    name: Build & Package IPA
+  build:
+    name: Build iOS App & Extensions
     runs-on: macos-15
 
     steps:
@@ -44,239 +36,32 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Determine signing mode
-        id: signing_mode
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          PROVISIONING_PROFILE_APP_BASE64: ${{ secrets.PROVISIONING_PROFILE_APP_BASE64 }}
-          PROVISIONING_PROFILE_SHIELD_CONFIG_BASE64: ${{ secrets.PROVISIONING_PROFILE_SHIELD_CONFIG_BASE64 }}
-          PROVISIONING_PROFILE_SHIELD_ACTION_BASE64: ${{ secrets.PROVISIONING_PROFILE_SHIELD_ACTION_BASE64 }}
+      - name: Build for iOS Simulator (unsigned)
         run: |
-          if [[ "${{ github.event.inputs.force_unsigned }}" == "true" ]]; then
-            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
-          elif [[ -n "$BUILD_CERTIFICATE_BASE64" && -n "$P12_PASSWORD" && -n "$KEYCHAIN_PASSWORD" && -n "$APPLE_TEAM_ID" && -n "$PROVISIONING_PROFILE_APP_BASE64" && -n "$PROVISIONING_PROFILE_SHIELD_CONFIG_BASE64" && -n "$PROVISIONING_PROFILE_SHIELD_ACTION_BASE64" ]]; then
-            echo "mode=signed" >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Archive iOS App (Mode A - Unsigned)
-        if: steps.signing_mode.outputs.mode == 'unsigned'
-        run: |
-          xcodebuild archive \
+          xcodebuild \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
-            -configuration Release \
-            -destination "generic/platform=iOS" \
-            -archivePath "$ARCHIVE_PATH" \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES
+            build
 
-      - name: Package Unsigned IPA & Verify Extensions (Mode A)
-        if: steps.signing_mode.outputs.mode == 'unsigned'
+      - name: Verify embedded extensions
         run: |
-          mkdir -p "$EXPORT_PATH/Payload"
-          APP_BUNDLE="$ARCHIVE_PATH/Products/Applications/Nudge.app"
-          PLUGINS_DIR="$APP_BUNDLE/PlugIns"
-          if [ ! -d "$PLUGINS_DIR/NudgeShieldConfiguration.appex" ] || [ ! -d "$PLUGINS_DIR/NudgeShieldAction.appex" ]; then
-            echo "Error: One or more app extensions missing from $PLUGINS_DIR"
-            ls -la "$PLUGINS_DIR" || true
-            exit 1
-          fi
-          cp -Rp "$APP_BUNDLE" "$EXPORT_PATH/Payload/"
-          (
-            cd "$EXPORT_PATH"
-            zip -qry "Nudge-unsigned.ipa" Payload
-          )
-
-      - name: Configure Keychain & Provisioning Profiles (Mode B - Signed)
-        if: steps.signing_mode.outputs.mode == 'signed'
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          PROVISIONING_PROFILE_APP_BASE64: ${{ secrets.PROVISIONING_PROFILE_APP_BASE64 }}
-          PROVISIONING_PROFILE_SHIELD_CONFIG_BASE64: ${{ secrets.PROVISIONING_PROFILE_SHIELD_CONFIG_BASE64 }}
-          PROVISIONING_PROFILE_SHIELD_ACTION_BASE64: ${{ secrets.PROVISIONING_PROFILE_SHIELD_ACTION_BASE64 }}
-          PP_NAME_APP_SECRET: ${{ secrets.PP_NAME_APP }}
-          PP_NAME_SHIELD_CONFIG_SECRET: ${{ secrets.PP_NAME_SHIELD_CONFIG }}
-          PP_NAME_SHIELD_ACTION_SECRET: ${{ secrets.PP_NAME_SHIELD_ACTION }}
-          EXPORT_METHOD_SECRET: ${{ secrets.EXPORT_METHOD }}
-        run: |
-          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
-          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
-          PP_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
-
-          printf '%s' "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$CERTIFICATE_PATH"
-          mkdir -p "$PP_DIR"
-
-          decode_profile() {
-            local b64_val="$1"
-            local out_tmp="$2"
-            printf '%s' "$b64_val" | base64 --decode > "$out_tmp"
-            local plist_tmp="${out_tmp}.plist"
-            security cms -D -i "$out_tmp" > "$plist_tmp"
-            local uuid
-            uuid=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$plist_tmp")
-            cp "$out_tmp" "$PP_DIR/${uuid}.mobileprovision"
-          }
-
-          decode_profile "$PROVISIONING_PROFILE_APP_BASE64" "$RUNNER_TEMP/app.mobileprovision"
-          decode_profile "$PROVISIONING_PROFILE_SHIELD_CONFIG_BASE64" "$RUNNER_TEMP/cfg.mobileprovision"
-          decode_profile "$PROVISIONING_PROFILE_SHIELD_ACTION_BASE64" "$RUNNER_TEMP/act.mobileprovision"
-
-          PP_UUID_APP=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$RUNNER_TEMP/app.mobileprovision.plist")
-          PP_NAME_APP="${PP_NAME_APP_SECRET:-$(/usr/libexec/PlistBuddy -c "Print :Name" "$RUNNER_TEMP/app.mobileprovision.plist")}"
-          PP_UUID_SHIELD_CONFIG=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$RUNNER_TEMP/cfg.mobileprovision.plist")
-          PP_NAME_SHIELD_CONFIG="${PP_NAME_SHIELD_CONFIG_SECRET:-$(/usr/libexec/PlistBuddy -c "Print :Name" "$RUNNER_TEMP/cfg.mobileprovision.plist")}"
-          PP_UUID_SHIELD_ACTION=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$RUNNER_TEMP/act.mobileprovision.plist")
-          PP_NAME_SHIELD_ACTION="${PP_NAME_SHIELD_ACTION_SECRET:-$(/usr/libexec/PlistBuddy -c "Print :Name" "$RUNNER_TEMP/act.mobileprovision.plist")}"
-
-          if [[ -n "$EXPORT_METHOD_SECRET" ]]; then
-            EXPORT_METHOD="$EXPORT_METHOD_SECRET"
-          elif /usr/libexec/PlistBuddy -c "Print :ProvisionedDevices" "$RUNNER_TEMP/app.mobileprovision.plist" >/dev/null 2>&1; then
-            GET_TASK_ALLOW=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:get-task-allow" "$RUNNER_TEMP/app.mobileprovision.plist" 2>/dev/null || echo "false")
-            if [[ "$GET_TASK_ALLOW" == "true" ]]; then
-              EXPORT_METHOD="development"
-            else
-              EXPORT_METHOD="ad-hoc"
+          PLUGINS_DIR="build/DerivedData/Build/Products/Debug-iphonesimulator/Nudge.app/PlugIns"
+          for ext in NudgeShieldConfiguration NudgeShieldAction; do
+            EXT_DIR="$PLUGINS_DIR/${ext}.appex"
+            EXT_PLIST="$EXT_DIR/Info.plist"
+            if [ ! -d "$EXT_DIR" ]; then
+              echo "Error: Missing embedded extension $EXT_DIR"
+              ls -la "$PLUGINS_DIR" || true
+              exit 1
             fi
-          else
-            EXPORT_METHOD="app-store"
-          fi
-
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERTIFICATE_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain
-
-          SIGNING_IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk -F '"' '/"/ {print $2; exit}')
-          if [[ -z "$SIGNING_IDENTITY" ]]; then
-            echo "Error: No valid code signing identity found in imported certificate."
-            exit 1
-          fi
-
-          plutil -convert xml1 "$PROJECT/project.pbxproj"
-          python3 - "$PROJECT/project.pbxproj" "$APPLE_TEAM_ID" "$SIGNING_IDENTITY" "$PP_UUID_APP" "$PP_UUID_SHIELD_CONFIG" "$PP_UUID_SHIELD_ACTION" <<'PYEOF'
-          import plistlib
-          import sys
-
-          pbxproj_path, team_id, identity, pp_app, pp_cfg, pp_act = sys.argv[1:7]
-          profile_map = {
-              "ch.gaechter.nudge": pp_app,
-              "ch.gaechter.nudge.shield-configuration": pp_cfg,
-              "ch.gaechter.nudge.shield-action": pp_act,
-          }
-
-          with open(pbxproj_path, "rb") as f:
-              data = plistlib.load(f)
-
-          for obj in data.get("objects", {}).values():
-              if obj.get("isa") == "XCBuildConfiguration":
-                  bs = obj.get("buildSettings", {})
-                  bundle_id = bs.get("PRODUCT_BUNDLE_IDENTIFIER")
-                  if bundle_id in profile_map:
-                      bs["CODE_SIGN_STYLE"] = "Manual"
-                      bs["DEVELOPMENT_TEAM"] = team_id
-                      bs["CODE_SIGN_IDENTITY"] = identity
-                      bs["PROVISIONING_PROFILE_SPECIFIER"] = profile_map[bundle_id]
-
-          with open(pbxproj_path, "wb") as f:
-              plistlib.dump(data, f)
-          PYEOF
-
-          {
-            echo "PP_NAME_APP=$PP_NAME_APP"
-            echo "PP_NAME_SHIELD_CONFIG=$PP_NAME_SHIELD_CONFIG"
-            echo "PP_NAME_SHIELD_ACTION=$PP_NAME_SHIELD_ACTION"
-            echo "EXPORT_METHOD=$EXPORT_METHOD"
-          } >> "$GITHUB_ENV"
-
-      - name: Archive & Export Signed IPA (Mode B - Signed)
-        if: steps.signing_mode.outputs.mode == 'signed'
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          xcodebuild archive \
-            -project "$PROJECT" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination "generic/platform=iOS" \
-            -archivePath "$ARCHIVE_PATH"
-
-          APP_BUNDLE="$ARCHIVE_PATH/Products/Applications/Nudge.app"
-          PLUGINS_DIR="$APP_BUNDLE/PlugIns"
-          if [ ! -d "$PLUGINS_DIR/NudgeShieldConfiguration.appex" ] || [ ! -d "$PLUGINS_DIR/NudgeShieldAction.appex" ]; then
-            echo "Error: One or more app extensions missing from $PLUGINS_DIR"
-            ls -la "$PLUGINS_DIR" || true
-            exit 1
-          fi
-
-          APP_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_BUNDLE/Info.plist")
-          CFG_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLUGINS_DIR/NudgeShieldConfiguration.appex/Info.plist")
-          ACT_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$PLUGINS_DIR/NudgeShieldAction.appex/Info.plist")
-
-          cat <<PLIST > "$RUNNER_TEMP/ExportOptions.plist"
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>${EXPORT_METHOD}</string>
-            <key>teamID</key>
-            <string>${TEAM_ID}</string>
-            <key>signingStyle</key>
-            <string>manual</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>${APP_BUNDLE_ID}</key>
-              <string>${PP_NAME_APP}</string>
-              <key>${CFG_BUNDLE_ID}</key>
-              <string>${PP_NAME_SHIELD_CONFIG}</string>
-              <key>${ACT_BUNDLE_ID}</key>
-              <string>${PP_NAME_SHIELD_ACTION}</string>
-            </dict>
-          </dict>
-          </plist>
-          PLIST
-
-          mkdir -p "$EXPORT_PATH"
-          xcodebuild -exportArchive \
-            -archivePath "$ARCHIVE_PATH" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$EXPORT_PATH"
-
-          IPA_FILE=$(find "$EXPORT_PATH" -maxdepth 1 -name "*.ipa" | head -n 1)
-          if [ -z "$IPA_FILE" ]; then
-            echo "Error: Exported .ipa not found in $EXPORT_PATH"
-            exit 1
-          fi
-          mv "$IPA_FILE" "$EXPORT_PATH/Nudge-signed.ipa"
-
-      - name: Clean up Keychain & Profiles
-        if: always() && steps.signing_mode.outputs.mode == 'signed'
-        run: |
-          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
-          security list-keychain -d user -s login.keychain || true
-          rm -f "$RUNNER_TEMP/build_certificate.p12" \
-                "$RUNNER_TEMP/ExportOptions.plist" \
-                "$RUNNER_TEMP/app.mobileprovision"* \
-                "$RUNNER_TEMP/cfg.mobileprovision"* \
-                "$RUNNER_TEMP/act.mobileprovision"*
-          rm -rf "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision
-
-      - name: Upload IPA Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nudge-${{ steps.signing_mode.outputs.mode }}-ipa
-          path: ${{ env.EXPORT_PATH }}/Nudge-${{ steps.signing_mode.outputs.mode }}.ipa
-          if-no-files-found: error
-          retention-days: 14
+            if ! /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$EXT_PLIST" >/dev/null 2>&1 || \
+               ! /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPrincipalClass" "$EXT_PLIST" >/dev/null 2>&1; then
+              echo "Error: NSExtension dictionary missing from $EXT_PLIST"
+              /usr/libexec/PlistBuddy -c "Print" "$EXT_PLIST" || true
+              exit 1
+            fi
+          done

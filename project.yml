@@ -1,0 +1,67 @@
+name: Nudge
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ""
+targets:
+  Nudge:
+    type: application
+    platform: iOS
+    sources:
+      - path: Nudge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.gaechter.nudge
+        PRODUCT_NAME: Nudge
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Nudge
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        CODE_SIGN_ENTITLEMENTS: Nudge/Nudge.entitlements
+    dependencies:
+      - target: NudgeShieldConfiguration
+        embed: true
+      - target: NudgeShieldAction
+        embed: true
+
+  NudgeShieldConfiguration:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShieldConfiguration
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.gaechter.nudge.shield-configuration
+        PRODUCT_NAME: NudgeShieldConfiguration
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.ManagedSettingsUI.shield-configuration-service
+        INFOPLIST_KEY_NSExtension_NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShieldConfigurationExtension"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: ShieldConfiguration/ShieldConfiguration.entitlements
+    dependencies:
+      - sdk: ManagedSettingsUI.framework
+      - sdk: ManagedSettings.framework
+      - sdk: FamilyControls.framework
+
+  NudgeShieldAction:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShieldAction
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.gaechter.nudge.shield-action
+        PRODUCT_NAME: NudgeShieldAction
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.ManagedSettings.shield-action-service
+        INFOPLIST_KEY_NSExtension_NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).ShieldActionExtension"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: ShieldAction/ShieldAction.entitlements
+    dependencies:
+      - sdk: ManagedSettings.framework
+      - sdk: FamilyControls.framework

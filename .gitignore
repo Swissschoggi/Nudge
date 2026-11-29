@@ -1,0 +1,24 @@
+# Xcode
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.app/
+*.dSYM.zip
+*.dSYM
+
+# Generated project
+Nudge.xcodeproj/
+
+# Secrets / signing assets
+*.p12
+*.mobileprovision
+.env
+.env.*
+
+# macOS
+.DS_Store

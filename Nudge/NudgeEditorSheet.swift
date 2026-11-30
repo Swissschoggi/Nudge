@@ -21,13 +21,19 @@ struct NudgeEditorSheet: View {
 
     private let maxMessageLength = 120
 
-    init(store: NudgeStore, rule: NudgeRule?) {
+    init(
+        store: NudgeStore,
+        rule: NudgeRule?,
+        prefillAppName: String? = nil,
+        prefillIconSystemName: String? = nil,
+        prefillIconStyle: NudgeIconStyle? = nil
+    ) {
         self.store = store
         self.existingRule = rule
-        _appName = State(initialValue: rule?.appName ?? "")
+        _appName = State(initialValue: rule?.appName ?? prefillAppName ?? "")
         _categoryLabel = State(initialValue: rule?.categoryLabel ?? "App")
-        _iconSystemName = State(initialValue: rule?.iconSystemName ?? "bell.badge")
-        _iconStyle = State(initialValue: rule?.iconStyle ?? .indigo)
+        _iconSystemName = State(initialValue: rule?.iconSystemName ?? prefillIconSystemName ?? "bell.badge")
+        _iconStyle = State(initialValue: rule?.iconStyle ?? prefillIconStyle ?? .indigo)
         _message = State(initialValue: rule?.message ?? "")
         _isEnabled = State(initialValue: rule?.isEnabled ?? true)
         _holdToUnlock = State(initialValue: rule?.holdToUnlock ?? false)
@@ -93,7 +99,7 @@ struct NudgeEditorSheet: View {
                     .foregroundColor(SereneColor.primary)
                 }
             }
-            .modifier(ActivityPickerHost(store: store, isPresented: $isFamilyPickerPresented))
+            .modifier(appPickerModifier)
             .fullScreenCover(item: $previewRule) { draft in
                 ShieldPreviewView(rule: draft) { outcome in
                     store.recordIntervention(for: draft, outcome: outcome)
@@ -146,6 +152,27 @@ struct NudgeEditorSheet: View {
                     }
             }
         }
+    }
+
+    /// - Simulator: single-select picker that sets this rule's target app (name,
+    ///   symbol, icon style) and registers it in the monitoring selection.
+    /// - Device: the real `FamilyActivityPicker`, which fills the global selection.
+    private var appPickerModifier: some ViewModifier {
+        #if targetEnvironment(simulator)
+        return RuleTargetPickerHost(
+            store: store,
+            isPresented: $isFamilyPickerPresented,
+            currentAppName: appName.isEmpty ? nil : appName,
+            onPick: { name in
+                guard let app = SimulatorDummyApp.named(name) else { return }
+                appName = app.name
+                iconSystemName = app.symbol
+                iconStyle = app.style
+            }
+        )
+        #else
+        return ActivityPickerHost(store: store, isPresented: $isFamilyPickerPresented)
+        #endif
     }
 
     private func makeRule() -> NudgeRule {

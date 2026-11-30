@@ -12,6 +12,9 @@ struct DashboardView: View {
     @State private var isCreatingNewRule = false
     @State private var editingRule: NudgeRule?
     @State private var previewingRule: NudgeRule?
+    @State private var prefillAppName: String? = nil
+    @State private var prefillIconSystemName: String? = nil
+    @State private var prefillIconStyle: NudgeIconStyle? = nil
     #if targetEnvironment(simulator)
     @State private var isDebugMenuPresented = false
     #endif
@@ -30,7 +33,7 @@ struct DashboardView: View {
                                 .foregroundColor(SereneColor.onSurfaceVariant)
 
                             Button("Add one") {
-                                isCreatingNewRule = true
+                                addNewRule()
                             }
                             .font(.system(size: 15, weight: .medium))
                             .foregroundColor(SereneColor.primary)
@@ -62,7 +65,7 @@ struct DashboardView: View {
                         debugMenuButton
 
                         Button {
-                            isCreatingNewRule = true
+                            addNewRule()
                         } label: {
                             Image(systemName: "plus")
                                 .font(.system(size: 17, weight: .medium))
@@ -75,7 +78,13 @@ struct DashboardView: View {
         }
         .tint(SereneColor.primary)
         .sheet(isPresented: $isCreatingNewRule) {
-            NudgeEditorSheet(store: store, rule: nil)
+            NudgeEditorSheet(
+                store: store,
+                rule: nil,
+                prefillAppName: prefillAppName,
+                prefillIconSystemName: prefillIconSystemName,
+                prefillIconStyle: prefillIconStyle
+            )
         }
         .sheet(item: $editingRule) { rule in
             NudgeEditorSheet(store: store, rule: rule)
@@ -100,7 +109,8 @@ struct DashboardView: View {
             usage: usage,
             seeder: seeder,
             store: store,
-            showDebugMenu: $isDebugMenuPresented
+            showDebugMenu: $isDebugMenuPresented,
+            onOpenApp: { openSimulatedApp($0) }
         )
         #else
         return EmptyView()
@@ -143,6 +153,51 @@ struct DashboardView: View {
         }
         #endif
     }
+
+    private func addNewRule() {
+        resetPrefill()
+        #if targetEnvironment(simulator)
+        if store.simulatorSelection.count == 1,
+           let name = store.simulatorSelection.first,
+           let app = SimulatorDummyApp.named(name) {
+            prefillAppName = app.name
+            prefillIconSystemName = app.symbol
+            prefillIconStyle = app.style
+        }
+        #endif
+        isCreatingNewRule = true
+    }
+
+    private func resetPrefill() {
+        prefillAppName = nil
+        prefillIconSystemName = nil
+        prefillIconStyle = nil
+    }
+
+    /// Tapping an app in the Screen Time breakdown: show the shield for the nudge
+    /// that guards it, otherwise start a new nudge prefilled with that app.
+    #if targetEnvironment(simulator)
+    private func openSimulatedApp(_ tappedAppName: String) {
+        if let rule = store.rules.first(where: {
+            $0.appName.caseInsensitiveCompare(tappedAppName) == .orderedSame
+        }) {
+            if rule.isEnabled {
+                previewingRule = rule
+            } else {
+                editingRule = rule
+            }
+            return
+        }
+
+        resetPrefill()
+        prefillAppName = tappedAppName
+        if let app = SimulatorDummyApp.named(tappedAppName) {
+            prefillIconSystemName = app.symbol
+            prefillIconStyle = app.style
+        }
+        isCreatingNewRule = true
+    }
+    #endif
 
     private var statusText: String {
         let count = store.selectedCount
@@ -218,6 +273,8 @@ struct DashboardView: View {
 
     private func nudgeRow(_ rule: NudgeRule) -> some View {
         HStack(alignment: .top, spacing: 16) {
+            ruleIcon(rule)
+
             Button {
                 editingRule = rule
             } label: {
@@ -262,5 +319,16 @@ struct DashboardView: View {
                 Label("Delete", systemImage: "trash")
             }
         }
+    }
+
+    private func ruleIcon(_ rule: NudgeRule) -> some View {
+        Image(systemName: rule.iconSystemName)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundColor(rule.iconStyle.foregroundColor)
+            .frame(width: 32, height: 32)
+            .background {
+                rule.iconStyle.backgroundView
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

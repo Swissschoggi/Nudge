@@ -6,15 +6,17 @@ struct SimulatorDummyApp: Identifiable, Hashable {
     let name: String
     let symbol: String
     let tint: Color
+    /// Icon style a nudge rule should adopt when this app is its target.
+    let style: NudgeIconStyle
 
     var id: String { name }
 
     static let all: [SimulatorDummyApp] = [
-        SimulatorDummyApp(name: "Safari", symbol: "safari", tint: Color(hex: 0x0A84FF)),
-        SimulatorDummyApp(name: "YouTube", symbol: "play.rectangle.fill", tint: Color(hex: 0xFF3B30)),
-        SimulatorDummyApp(name: "Instagram", symbol: "camera.fill", tint: Color(hex: 0xC13584)),
-        SimulatorDummyApp(name: "Messages", symbol: "message.fill", tint: Color(hex: 0x34C759)),
-        SimulatorDummyApp(name: "X", symbol: "at", tint: Color(hex: 0x1C1C1E))
+        SimulatorDummyApp(name: "Safari", symbol: "safari", tint: Color(hex: 0x0A84FF), style: .sky),
+        SimulatorDummyApp(name: "YouTube", symbol: "play.rectangle.fill", tint: Color(hex: 0xFF3B30), style: .sunrise),
+        SimulatorDummyApp(name: "Instagram", symbol: "camera.fill", tint: Color(hex: 0xC13584), style: .indigo),
+        SimulatorDummyApp(name: "Messages", symbol: "message.fill", tint: Color(hex: 0x34C759), style: .amber),
+        SimulatorDummyApp(name: "X", symbol: "at", tint: Color(hex: 0x1C1C1E), style: .midnight)
     ]
 
     static func named(_ name: String) -> SimulatorDummyApp? {

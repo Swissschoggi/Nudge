@@ -9,6 +9,9 @@ struct SimulatorScreenTimeSection: View {
     @ObservedObject var seeder: SimulatorActivitySeeder
     @ObservedObject var store: NudgeStore
     @Binding var showDebugMenu: Bool
+    /// Invoked when a per-app row is tapped; the dashboard either previews the
+    /// nudge guarding that app or starts a new one prefilled with it.
+    var onOpenApp: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -94,19 +97,35 @@ struct SimulatorScreenTimeSection: View {
     private var appBreakdown: some View {
         VStack(spacing: 10) {
             ForEach(usage.todayTotalsByApp()) { item in
-                HStack(spacing: 10) {
-                    appIcon(for: item.appName)
+                Button {
+                    onOpenApp(item.appName)
+                } label: {
+                    HStack(spacing: 10) {
+                        appIcon(for: item.appName)
 
-                    Text(item.appName)
-                        .font(.system(size: 15))
-                        .foregroundColor(SereneColor.onSurface)
+                        Text(item.appName)
+                            .font(.system(size: 15))
+                            .foregroundColor(SereneColor.onSurface)
 
-                    Spacer()
+                        if hasNudge(for: item.appName) {
+                            Image(systemName: "bell.badge.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(SereneColor.primary)
+                        }
 
-                    Text(formatSimDuration(item.seconds))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(SereneColor.onSurfaceVariant)
+                        Spacer()
+
+                        Text(formatSimDuration(item.seconds))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(SereneColor.onSurfaceVariant)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(SereneColor.outline)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -173,6 +192,12 @@ struct SimulatorScreenTimeSection: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(SereneColor.surfaceContainer)
         )
+    }
+
+    private func hasNudge(for appName: String) -> Bool {
+        store.rules.contains {
+            $0.isEnabled && $0.appName.caseInsensitiveCompare(appName) == .orderedSame
+        }
     }
 
     private func appIcon(for appName: String) -> some View {

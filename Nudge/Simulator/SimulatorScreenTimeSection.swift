@@ -18,14 +18,14 @@ struct SimulatorScreenTimeSection: View {
             header
 
             if usage.sessions.isEmpty {
-                emptyState
-            } else {
-                weekChart
-                appBreakdown
-                if !recentTriggers.isEmpty {
-                    triggers
-                }
-            }
+                            emptyState
+                        } else {
+                            weekChart
+                            appBreakdown
+                            if !store.interventions.isEmpty {
+                                recentTriggers
+                            }
+                        }
 
             if seeder.isLiveSimulating {
                 liveBanner

@@ -172,19 +172,13 @@ final class SimulatorActivitySeeder: ObservableObject {
         liveThresholdSeconds = thresholdSeconds
 
         liveTask = Task { @MainActor in
-            defer {
-                // Only the run that still owns the generator may clear the state,
-                // otherwise a superseded task would blank out its replacement.
-                if generation == self.liveGeneration {
-                    self.isLiveSimulating = false
-                    self.liveTask = nil
-                }
-            }
-
             if delaySeconds > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
             }
-            guard !Task.isCancelled, generation == self.liveGeneration else { return }
+            guard !Task.isCancelled, generation == self.liveGeneration else {
+                self.finishLiveSimulation(generation: generation)
+                return
+            }
 
             let sessionId = UUID()
             var elapsed: Double = 0
@@ -211,6 +205,8 @@ final class SimulatorActivitySeeder: ObservableObject {
                     break
                 }
             }
+
+            self.finishLiveSimulation(generation: generation)
         }
     }
 
@@ -247,6 +243,13 @@ final class SimulatorActivitySeeder: ObservableObject {
     }
 
     // MARK: - Helpers
+
+    private func finishLiveSimulation(generation: Int) {
+        if generation == liveGeneration {
+            isLiveSimulating = false
+            liveTask = nil
+        }
+    }
 
     private func makeSession(appName: String, day: Date, startMinuteOfDay: Int, minutes: Int) -> UsageSession {
         let start = day.addingTimeInterval(TimeInterval(startMinuteOfDay * 60))

@@ -13,6 +13,11 @@ enum SharedConfig {
     static let selectionKey = "nudge.selection.v1"
     static let shieldMessagesKey = "nudge.shield.messages.v1"
 
+    /// Simulator Screen Time fixtures (also readable from the extensions).
+    static let usageSessionsKey = "nudge.usage.sessions.v1"
+    /// Dummy app names chosen in the Simulator-only app picker.
+    static let simulatorSelectionKey = "nudge.simulator.selection.v1"
+
     static var defaults: UserDefaults {
         UserDefaults(suiteName: appGroupIdentifier) ?? .standard
     }

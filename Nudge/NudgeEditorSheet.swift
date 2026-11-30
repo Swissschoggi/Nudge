@@ -93,7 +93,7 @@ struct NudgeEditorSheet: View {
                     .foregroundColor(SereneColor.primary)
                 }
             }
-            .familyActivityPicker(isPresented: $isFamilyPickerPresented, selection: $store.selection)
+            .modifier(ActivityPickerHost(store: store, isPresented: $isFamilyPickerPresented))
             .fullScreenCover(item: $previewRule) { draft in
                 ShieldPreviewView(rule: draft) { outcome in
                     store.recordIntervention(for: draft, outcome: outcome)

@@ -1,6 +1,5 @@
 import FamilyControls
 import Foundation
-import ManagedSettings
 import SwiftUI
 
 @MainActor
@@ -21,13 +20,27 @@ final class NudgeStore: ObservableObject {
             applyShieldSelection()
         }
     }
+    #if targetEnvironment(simulator)
+    /// Dummy app names chosen in the Simulator-only picker. The real
+    /// `FamilyActivitySelection` cannot be populated there, because its tokens only
+    /// come from a picker that can enumerate installed apps.
+    @Published var simulatorSelection: Set<String> = [] {
+        didSet { saveSimulatorSelection() }
+    }
+    #endif
     @Published var authorizationStatusText = "Not authorized"
     @Published var isAuthorized = false
     @Published var lastStatusDetail: String?
 
-    private let store = ManagedSettingsStore()
+    private let activityService: ActivityMonitoringService
 
     init() {
+        #if targetEnvironment(simulator)
+        self.activityService = SimulatorActivityMonitoringService()
+        #else
+        self.activityService = SystemActivityMonitoringService()
+        #endif
+
         let defaults = SharedConfig.defaults
 
         if let data = defaults.data(forKey: SharedConfig.rulesKey),
@@ -49,6 +62,13 @@ final class NudgeStore: ObservableObject {
             self.selection = decodedSelection
         }
 
+        #if targetEnvironment(simulator)
+        if let simData = defaults.data(forKey: SharedConfig.simulatorSelectionKey),
+           let decodedApps = try? JSONDecoder().decode(Set<String>.self, from: simData) {
+            self.simulatorSelection = decodedApps
+        }
+        #endif
+
         refreshAuthorizationStatus()
         applyShieldSelection()
         updateShieldContent()
@@ -59,9 +79,15 @@ final class NudgeStore: ObservableObject {
     }
 
     var selectedCount: Int {
-        selection.applicationTokens.count
+        let tokenCount = selection.applicationTokens.count
             + selection.categoryTokens.count
             + selection.webDomainTokens.count
+
+        #if targetEnvironment(simulator)
+        return tokenCount + simulatorSelection.count
+        #else
+        return tokenCount
+        #endif
     }
 
     var todayInterventionCount: Int {
@@ -74,7 +100,7 @@ final class NudgeStore: ObservableObject {
     }
 
     func refreshAuthorizationStatus() {
-        switch AuthorizationCenter.shared.authorizationStatus {
+        switch activityService.authorizationState {
         case .approved:
             isAuthorized = true
             authorizationStatusText = "Active"
@@ -84,7 +110,7 @@ final class NudgeStore: ObservableObject {
         case .notDetermined:
             isAuthorized = false
             authorizationStatusText = "Not authorized"
-        @unknown default:
+        case .unavailable:
             isAuthorized = false
             authorizationStatusText = "Unavailable"
         }
@@ -92,7 +118,7 @@ final class NudgeStore: ObservableObject {
 
     func requestAuthorization() async {
         do {
-            try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+            try await activityService.requestAuthorization()
             refreshAuthorizationStatus()
             lastStatusDetail = nil
         } catch {
@@ -111,12 +137,7 @@ final class NudgeStore: ObservableObject {
         guard isAuthorized else { return }
         let active = activeRulesCount > 0 && selectedCount > 0
 
-        store.shield.applications = active ? selection.applicationTokens : nil
-        store.shield.applicationCategories =
-            active && !selection.categoryTokens.isEmpty
-                ? .specific(selection.categoryTokens)
-                : nil
-        store.shield.webDomains = active ? selection.webDomainTokens : nil
+        activityService.applyShield(selection: selection, shieldActive: active)
     }
 
     func toggleRule(_ rule: NudgeRule) {
@@ -147,6 +168,32 @@ final class NudgeStore: ObservableObject {
         interventions.insert(entry, at: 0)
     }
 
+    /// Invoked by the Simulator seeder's threshold handler. Uses the matching nudge
+    /// when one exists so the logged entry carries that rule's message.
+    func recordUsageThreshold(_ event: UsageThresholdEvent) {
+        if let rule = rules.first(where: {
+            $0.isEnabled && $0.appName.caseInsensitiveCompare(event.appName) == .orderedSame
+        }) {
+            recordIntervention(for: rule, outcome: "Threshold reached")
+            return
+        }
+
+        let limitLabel = event.thresholdSeconds >= 60
+            ? "\(Int((event.thresholdSeconds / 60).rounded())) minute limit"
+            : "\(Int(event.thresholdSeconds.rounded())) second limit"
+
+        interventions.insert(
+            InterventionEntry(
+                id: UUID(),
+                appName: event.appName,
+                message: "You've hit your \(limitLabel) for \(event.appName).",
+                outcome: "Threshold reached",
+                timestamp: event.reachedAt
+            ),
+            at: 0
+        )
+    }
+
     private func saveRules() {
         if let data = try? JSONEncoder().encode(rules) {
             SharedConfig.defaults.set(data, forKey: SharedConfig.rulesKey)
@@ -164,6 +211,14 @@ final class NudgeStore: ObservableObject {
             SharedConfig.defaults.set(data, forKey: SharedConfig.selectionKey)
         }
     }
+
+    #if targetEnvironment(simulator)
+    private func saveSimulatorSelection() {
+        if let data = try? JSONEncoder().encode(simulatorSelection) {
+            SharedConfig.defaults.set(data, forKey: SharedConfig.simulatorSelectionKey)
+        }
+    }
+    #endif
 
     private func updateShieldContent() {
         let defaults = SharedConfig.defaults

@@ -47,6 +47,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
+      - name: Build for iOS Device (unsigned)
+        run: |
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
       - name: Verify embedded extensions
         run: |
           PLUGINS_DIR="build/DerivedData/Build/Products/Debug-iphonesimulator/Nudge.app/PlugIns"

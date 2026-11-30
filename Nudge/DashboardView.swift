@@ -3,17 +3,25 @@ import SwiftUI
 
 struct DashboardView: View {
     @StateObject private var store = NudgeStore()
+    @StateObject private var usage = UsageStore()
+    #if targetEnvironment(simulator)
+    @StateObject private var seeder = SimulatorActivitySeeder()
+    #endif
 
     @State private var isFamilyPickerPresented = false
     @State private var isCreatingNewRule = false
     @State private var editingRule: NudgeRule?
     @State private var previewingRule: NudgeRule?
+    #if targetEnvironment(simulator)
+    @State private var isDebugMenuPresented = false
+    #endif
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     statusRow
+                    usageSection
 
                     if store.rules.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -51,6 +59,8 @@ struct DashboardView: View {
                         }
                         .accessibilityLabel("Choose apps")
 
+                        debugMenuButton
+
                         Button {
                             isCreatingNewRule = true
                         } label: {
@@ -75,7 +85,63 @@ struct DashboardView: View {
                 store.recordIntervention(for: rule, outcome: outcome)
             }
         }
-        .familyActivityPicker(isPresented: $isFamilyPickerPresented, selection: $store.selection)
+        .modifier(ActivityPickerHost(store: store, isPresented: $isFamilyPickerPresented))
+        .modifier(debugMenuModifier)
+        .onAppear {
+            configureSeeder()
+        }
+    }
+
+    // MARK: - Simulator-only wiring
+
+    private var usageSection: some View {
+        #if targetEnvironment(simulator)
+        return SimulatorScreenTimeSection(
+            usage: usage,
+            seeder: seeder,
+            store: store,
+            showDebugMenu: $isDebugMenuPresented
+        )
+        #else
+        return EmptyView()
+        #endif
+    }
+
+    private var debugMenuButton: some View {
+        #if targetEnvironment(simulator)
+        return Button {
+            isDebugMenuPresented = true
+        } label: {
+            Image(systemName: "wrench.and.screwdriver")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(SereneColor.onSurfaceVariant)
+        }
+        .accessibilityLabel("Simulator debug menu")
+        #else
+        return EmptyView()
+        #endif
+    }
+
+    private var debugMenuModifier: some ViewModifier {
+        #if targetEnvironment(simulator)
+        return SimulatorDebugMenuHost(
+            isPresented: $isDebugMenuPresented,
+            store: store,
+            usage: usage,
+            seeder: seeder
+        )
+        #else
+        return PassthroughModifier()
+        #endif
+    }
+
+    @MainActor
+    private func configureSeeder() {
+        #if targetEnvironment(simulator)
+        seeder.onThresholdReached = { event in
+            store.recordUsageThreshold(event)
+        }
+        #endif
     }
 
     private var statusText: String {

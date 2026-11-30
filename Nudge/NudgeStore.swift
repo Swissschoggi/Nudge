@@ -6,52 +6,52 @@ import SwiftUI
 @MainActor
 final class NudgeStore: ObservableObject {
     @Published var rules: [NudgeRule] {
-        didSet { saveRules() }
+        didSet {
+            saveRules()
+            applyShieldSelection()
+            updateShieldContent()
+        }
     }
     @Published var interventions: [InterventionEntry] {
         didSet { saveInterventions() }
     }
-    @Published var selection = FamilyActivitySelection()
+    @Published var selection = FamilyActivitySelection() {
+        didSet {
+            saveSelection()
+            applyShieldSelection()
+        }
+    }
     @Published var authorizationStatusText = "Not authorized"
     @Published var isAuthorized = false
     @Published var lastStatusDetail: String?
 
-    private let rulesKey = "nudge.rules.v1"
-    private let interventionsKey = "nudge.interventions.v1"
     private let store = ManagedSettingsStore()
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: rulesKey),
-           let decoded = try? JSONDecoder().decode([NudgeRule].self, from: data),
-           !decoded.isEmpty {
+        let defaults = SharedConfig.defaults
+
+        if let data = defaults.data(forKey: SharedConfig.rulesKey),
+           let decoded = try? JSONDecoder().decode([NudgeRule].self, from: data) {
             self.rules = decoded
         } else {
-            self.rules = NudgeRule.starterRules
+            self.rules = []
         }
 
-        if let logData = UserDefaults.standard.data(forKey: interventionsKey),
+        if let logData = defaults.data(forKey: SharedConfig.interventionsKey),
            let decodedLogs = try? JSONDecoder().decode([InterventionEntry].self, from: logData) {
             self.interventions = decodedLogs
         } else {
-            self.interventions = [
-                InterventionEntry(
-                    id: UUID(),
-                    appName: "Instagram & TikTok",
-                    message: "Remember to turn off Save Video before posting.",
-                    outcome: "Paused",
-                    timestamp: Date().addingTimeInterval(-1800)
-                ),
-                InterventionEntry(
-                    id: UUID(),
-                    appName: "X (formerly Twitter)",
-                    message: "Notice your heart rate. Set an intention before reading replies.",
-                    outcome: "Mindful entry",
-                    timestamp: Date().addingTimeInterval(-5400)
-                )
-            ]
+            self.interventions = []
+        }
+
+        if let selectionData = defaults.data(forKey: SharedConfig.selectionKey),
+           let decodedSelection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: selectionData) {
+            self.selection = decodedSelection
         }
 
         refreshAuthorizationStatus()
+        applyShieldSelection()
+        updateShieldContent()
     }
 
     var activeRulesCount: Int {
@@ -98,6 +98,7 @@ final class NudgeStore: ObservableObject {
             lastStatusDetail = error.localizedDescription
             #endif
         }
+        applyShieldSelection()
     }
 
     func applyShieldSelection() {
@@ -112,7 +113,6 @@ final class NudgeStore: ObservableObject {
     func toggleRule(_ rule: NudgeRule) {
         guard let index = rules.firstIndex(where: { $0.id == rule.id }) else { return }
         rules[index].isEnabled.toggle()
-        applyShieldSelection()
     }
 
     func upsertRule(_ rule: NudgeRule) {
@@ -121,12 +121,10 @@ final class NudgeStore: ObservableObject {
         } else {
             rules.insert(rule, at: 0)
         }
-        applyShieldSelection()
     }
 
     func deleteRule(_ rule: NudgeRule) {
         rules.removeAll { $0.id == rule.id }
-        applyShieldSelection()
     }
 
     func recordIntervention(for rule: NudgeRule, outcome: String) {
@@ -140,20 +138,34 @@ final class NudgeStore: ObservableObject {
         interventions.insert(entry, at: 0)
     }
 
-    func resetDefaults() {
-        rules = NudgeRule.starterRules
-        applyShieldSelection()
-    }
-
     private func saveRules() {
         if let data = try? JSONEncoder().encode(rules) {
-            UserDefaults.standard.set(data, forKey: rulesKey)
+            SharedConfig.defaults.set(data, forKey: SharedConfig.rulesKey)
         }
     }
 
     private func saveInterventions() {
         if let data = try? JSONEncoder().encode(interventions) {
-            UserDefaults.standard.set(data, forKey: interventionsKey)
+            SharedConfig.defaults.set(data, forKey: SharedConfig.interventionsKey)
+        }
+    }
+
+    private func saveSelection() {
+        if let data = try? JSONEncoder().encode(selection) {
+            SharedConfig.defaults.set(data, forKey: SharedConfig.selectionKey)
+        }
+    }
+
+    private func updateShieldContent() {
+        let defaults = SharedConfig.defaults
+        let active = rules
+            .filter { $0.isEnabled }
+            .map { SharedNudgeMessage(appName: $0.appName, message: $0.message) }
+
+        if let data = try? JSONEncoder().encode(active) {
+            defaults.set(data, forKey: SharedConfig.shieldMessagesKey)
+        } else {
+            defaults.removeObject(forKey: SharedConfig.shieldMessagesKey)
         }
     }
 }

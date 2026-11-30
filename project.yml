@@ -18,6 +18,7 @@ targets:
     platform: iOS
     sources:
       - path: Nudge
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ch.gaechter.nudge
@@ -40,6 +41,7 @@ targets:
       - path: ShieldConfiguration
         excludes:
           - Info.plist
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ch.gaechter.nudge.shield-configuration
@@ -60,6 +62,7 @@ targets:
       - path: ShieldAction
         excludes:
           - Info.plist
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ch.gaechter.nudge.shield-action

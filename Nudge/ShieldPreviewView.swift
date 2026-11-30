@@ -24,11 +24,22 @@ struct ShieldPreviewView: View {
             VStack(spacing: 0) {
                 Spacer()
 
-                Text(rule.message)
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundColor(SereneColor.onSurface)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 36)
+                VStack(spacing: 14) {
+                    Image(systemName: rule.iconSystemName)
+                        .font(.system(size: 34, weight: .light))
+                        .foregroundColor(SereneColor.primary)
+
+                    Text(rule.appName.uppercased())
+                        .font(.system(size: 12, weight: .semibold))
+                        .tracking(1.6)
+                        .foregroundColor(SereneColor.onSurfaceVariant)
+
+                    Text("\u{201C}\(rule.message)\u{201D}")
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundColor(SereneColor.onSurface)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 36)
 
                 Spacer()
 

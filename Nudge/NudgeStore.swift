@@ -58,6 +58,12 @@ final class NudgeStore: ObservableObject {
         rules.filter { $0.isEnabled }.count
     }
 
+    var selectedCount: Int {
+        selection.applicationTokens.count
+            + selection.categoryTokens.count
+            + selection.webDomainTokens.count
+    }
+
     var todayInterventionCount: Int {
         let calendar = Calendar.current
         return interventions.filter { calendar.isDateInToday($0.timestamp) }.count
@@ -103,11 +109,14 @@ final class NudgeStore: ObservableObject {
 
     func applyShieldSelection() {
         guard isAuthorized else { return }
-        if activeRulesCount > 0 && !selection.applicationTokens.isEmpty {
-            store.shield.applications = selection.applicationTokens
-        } else {
-            store.shield.applications = nil
-        }
+        let active = activeRulesCount > 0 && selectedCount > 0
+
+        store.shield.applications = active ? selection.applicationTokens : nil
+        store.shield.applicationCategories =
+            active && !selection.categoryTokens.isEmpty
+                ? .specific(selection.categoryTokens)
+                : nil
+        store.shield.webDomains = active ? selection.webDomainTokens : nil
     }
 
     func toggleRule(_ rule: NudgeRule) {

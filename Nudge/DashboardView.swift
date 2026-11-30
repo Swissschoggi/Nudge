@@ -31,8 +31,6 @@ struct DashboardView: View {
                     } else {
                         nudgeList
                     }
-
-                    chooseAppsRow
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 4)
@@ -43,27 +41,34 @@ struct DashboardView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        isCreatingNewRule = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundColor(SereneColor.onSurface)
+                    HStack(spacing: 14) {
+                        Button {
+                            isFamilyPickerPresented = true
+                        } label: {
+                            Image(systemName: "apps.iphone")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(SereneColor.onSurfaceVariant)
+                        }
+                        .accessibilityLabel("Choose apps")
+
+                        Button {
+                            isCreatingNewRule = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundColor(SereneColor.onSurface)
+                        }
+                        .accessibilityLabel("Add nudge")
                     }
-                    .accessibilityLabel("Add nudge")
                 }
             }
         }
         .tint(SereneColor.primary)
         .sheet(isPresented: $isCreatingNewRule) {
-            NudgeEditorSheet(store: store, rule: nil) { previewRule in
-                previewingRule = previewRule
-            }
+            NudgeEditorSheet(store: store, rule: nil)
         }
         .sheet(item: $editingRule) { rule in
-            NudgeEditorSheet(store: store, rule: rule) { previewRule in
-                previewingRule = previewRule
-            }
+            NudgeEditorSheet(store: store, rule: rule)
         }
         .fullScreenCover(item: $previewingRule) { rule in
             ShieldPreviewView(rule: rule) { outcome in
@@ -71,6 +76,22 @@ struct DashboardView: View {
             }
         }
         .familyActivityPicker(isPresented: $isFamilyPickerPresented, selection: $store.selection)
+    }
+
+    private var statusText: String {
+        let count = store.selectedCount
+
+        if store.isAuthorized {
+            return count > 0
+                ? "\(count) selected"
+                : "Screen Time ready · Choose apps"
+        }
+
+        let base = store.authorizationStatusText == "Simulator Mode"
+            ? "Preview mode"
+            : "Enable Screen Time"
+
+        return count > 0 ? "\(base) · \(count) selected" : base
     }
 
     @ViewBuilder
@@ -81,13 +102,9 @@ struct DashboardView: View {
                     .fill(SereneColor.primary)
                     .frame(width: 6, height: 6)
 
-                Text(
-                    store.selection.applicationTokens.isEmpty
-                        ? "Screen Time ready"
-                        : "\(store.selection.applicationTokens.count) apps shielded"
-                )
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(SereneColor.onSurfaceVariant)
+                Text(statusText)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(SereneColor.onSurfaceVariant)
 
                 Spacer()
             }
@@ -102,13 +119,9 @@ struct DashboardView: View {
                 }
             } label: {
                 HStack {
-                    Text(
-                        store.authorizationStatusText == "Simulator Mode"
-                            ? "Preview mode"
-                            : "Enable Screen Time"
-                    )
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(SereneColor.onSurfaceVariant)
+                    Text(statusText)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(SereneColor.onSurfaceVariant)
 
                     Spacer()
 
@@ -169,12 +182,12 @@ struct DashboardView: View {
             .tint(SereneColor.primary)
         }
         .padding(.vertical, 14)
-        .opacity(rule.isEnabled ? 1.0 : 0.5)
+        .opacity(rule.isEnabled ? 1.0 : 0.55)
         .contextMenu {
             Button {
                 previewingRule = rule
             } label: {
-                Label("Preview", systemImage: "eye")
+                Label("Preview Shield", systemImage: "eye")
             }
 
             Button(role: .destructive) {
@@ -183,30 +196,5 @@ struct DashboardView: View {
                 Label("Delete", systemImage: "trash")
             }
         }
-    }
-
-    private var chooseAppsRow: some View {
-        Button {
-            isFamilyPickerPresented = true
-        } label: {
-            HStack {
-                Text(
-                    store.selection.applicationTokens.isEmpty
-                        ? "Choose apps"
-                        : "\(store.selection.applicationTokens.count) apps selected"
-                )
-                .font(.system(size: 14))
-                .foregroundColor(SereneColor.onSurfaceVariant)
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(SereneColor.outline)
-            }
-            .padding(.top, 16)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }

@@ -6,7 +6,6 @@ struct NudgeEditorSheet: View {
     @ObservedObject var store: NudgeStore
 
     let existingRule: NudgeRule?
-    let onPreview: (NudgeRule) -> Void
 
     @State private var appName: String
     @State private var categoryLabel: String
@@ -18,13 +17,13 @@ struct NudgeEditorSheet: View {
 
     @State private var isFamilyPickerPresented = false
     @State private var showDeleteConfirmation = false
+    @State private var previewRule: NudgeRule?
 
     private let maxMessageLength = 120
 
-    init(store: NudgeStore, rule: NudgeRule?, onPreview: @escaping (NudgeRule) -> Void) {
+    init(store: NudgeStore, rule: NudgeRule?) {
         self.store = store
         self.existingRule = rule
-        self.onPreview = onPreview
         _appName = State(initialValue: rule?.appName ?? "")
         _categoryLabel = State(initialValue: rule?.categoryLabel ?? "App")
         _iconSystemName = State(initialValue: rule?.iconSystemName ?? "bell.badge")
@@ -43,32 +42,29 @@ struct NudgeEditorSheet: View {
                         .foregroundColor(SereneColor.onSurface)
                         .textInputAutocapitalization(.words)
 
-                    messageField
+                    messageSection
 
                     VStack(alignment: .leading, spacing: 16) {
                         Toggle("Active", isOn: $isEnabled)
-                        Toggle("Pause before opening", isOn: $holdToUnlock)
+                        Toggle("3s pause before opening", isOn: $holdToUnlock)
                     }
                     .font(.system(size: 15))
                     .tint(SereneColor.primary)
 
                     VStack(alignment: .leading, spacing: 14) {
-                        Button("Choose apps") {
+                        Button("Choose from Screen Time") {
                             isFamilyPickerPresented = true
                         }
 
-                        Button("Preview") {
-                            let draft = makeRule()
-                            dismiss()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                                onPreview(draft)
-                            }
+                        Button("Preview Shield") {
+                            previewRule = makeRule()
                         }
 
                         if existingRule != nil {
-                            Button("Delete", role: .destructive) {
+                            Button("Delete Nudge", role: .destructive) {
                                 showDeleteConfirmation = true
                             }
+                            .foregroundColor(SereneColor.error)
                         }
                     }
                     .font(.system(size: 15))
@@ -98,6 +94,11 @@ struct NudgeEditorSheet: View {
                 }
             }
             .familyActivityPicker(isPresented: $isFamilyPickerPresented, selection: $store.selection)
+            .fullScreenCover(item: $previewRule) { draft in
+                ShieldPreviewView(rule: draft) { outcome in
+                    store.recordIntervention(for: draft, outcome: outcome)
+                }
+            }
             .alert("Delete nudge?", isPresented: $showDeleteConfirmation) {
                 Button("Delete", role: .destructive) {
                     if let existingRule = existingRule {
@@ -110,26 +111,40 @@ struct NudgeEditorSheet: View {
         }
     }
 
-    private var messageField: some View {
-        ZStack(alignment: .topLeading) {
-            if message.isEmpty {
+    private var messageSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
                 Text("Reminder")
-                    .font(.system(size: 16))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(SereneColor.onSurfaceVariant)
+
+                Spacer()
+
+                Text("\(message.count)/\(maxMessageLength)")
+                    .font(.system(size: 11))
                     .foregroundColor(SereneColor.outline)
-                    .padding(.top, 8)
-                    .padding(.leading, 4)
             }
 
-            TextEditor(text: $message)
-                .font(.system(size: 16))
-                .foregroundColor(SereneColor.onSurface)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 120)
-                .onChange(of: message) { updated in
-                    if updated.count > maxMessageLength {
-                        message = String(updated.prefix(maxMessageLength))
-                    }
+            ZStack(alignment: .topLeading) {
+                if message.isEmpty {
+                    Text("Before you open…")
+                        .font(.system(size: 16))
+                        .foregroundColor(SereneColor.outline)
+                        .padding(.top, 8)
+                        .padding(.leading, 4)
                 }
+
+                TextEditor(text: $message)
+                    .font(.system(size: 16))
+                    .foregroundColor(SereneColor.onSurface)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 110)
+                    .onChange(of: message) { updated in
+                        if updated.count > maxMessageLength {
+                            message = String(updated.prefix(maxMessageLength))
+                        }
+                    }
+            }
         }
     }
 
